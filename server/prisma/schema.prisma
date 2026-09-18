@@ -1,0 +1,41 @@
+generator client { provider = "prisma-client-js" }
+datasource db { provider = "postgresql" url = env("DATABASE_URL") }
+
+enum Role { STUDENT TEACHER ADMIN SUPER_ADMIN }
+enum QuestionType { SINGLE_CHOICE MATCHING_THREE_OF_FIVE WRITTEN_AB }
+enum Difficulty { EASY MEDIUM HARD }
+enum TestStatus { DRAFT PUBLISHED UNPUBLISHED }
+enum AttemptStatus { IN_PROGRESS SUBMITTED }
+enum SubscriptionStatus { ACTIVE EXPIRED PENDING CANCELLED }
+enum PaymentStatus { PENDING APPROVED REJECTED }
+
+model User {
+ id String @id @default(cuid()); email String @unique; passwordHash String; firstName String; lastName String; phone String?; grade Int?; role Role @default(STUDENT); emailVerifiedAt DateTime?; mustChangeCredentials Boolean @default(false); isLeaderboardVisible Boolean @default(true); xp Int @default(0); streak Int @default(0); createdAt DateTime @default(now()); updatedAt DateTime @updatedAt
+ questions Question[] @relation("author"); attempts TestAttempt[]; subscriptions Subscription[]; payments Payment[]; notifications Notification[]; bookmarks Bookmark[]; achievements UserAchievement[]; studyPlans StudyPlan[]; auditLogs AdminAuditLog[]
+ @@index([role]); @@index([createdAt])
+}
+model Course { id String @id @default(cuid()); title String; slug String @unique; description String; category String; published Boolean @default(false); createdAt DateTime @default(now()); lessons Lesson[] }
+model Lesson { id String @id @default(cuid()); courseId String; title String; order Int; content String; isPro Boolean @default(false); course Course @relation(fields:[courseId], references:[id], onDelete:Cascade); videos Video[]; @@index([courseId, order]) }
+model Video { id String @id @default(cuid()); lessonId String; title String; url String; duration Int; isPro Boolean @default(false); lesson Lesson @relation(fields:[lessonId], references:[id], onDelete:Cascade) }
+model Question { id String @id @default(cuid()); type QuestionType; text String; topic String; subtopic String?; difficulty Difficulty; source String?; tags String[]; explanation String?; authorId String?; createdAt DateTime @default(now()); updatedAt DateTime @updatedAt; author User? @relation("author", fields:[authorId], references:[id]); options QuestionOption[]; testQuestions TestQuestion[]; answers Answer[]; writtenAnswers WrittenAnswer[]; @@index([type, topic, difficulty]) }
+model QuestionOption { id String @id @default(cuid()); questionId String; label String; text String; isCorrect Boolean @default(false); question Question @relation(fields:[questionId], references:[id], onDelete:Cascade); @@unique([questionId,label]) }
+model Test { id String @id @default(cuid()); title String; description String?; status TestStatus @default(DRAFT); isPro Boolean @default(false); durationMinutes Int @default(90); createdAt DateTime @default(now()); updatedAt DateTime @updatedAt; questions TestQuestion[]; attempts TestAttempt[]; @@index([status, isPro]) }
+model TestQuestion { id String @id @default(cuid()); testId String; questionId String; position Int; test Test @relation(fields:[testId], references:[id], onDelete:Cascade); question Question @relation(fields:[questionId], references:[id]); @@unique([testId, position]); @@unique([testId, questionId]) }
+model TestAttempt { id String @id @default(cuid()); userId String; testId String; status AttemptStatus @default(IN_PROGRESS); startedAt DateTime @default(now()); submittedAt DateTime?; user User @relation(fields:[userId], references:[id]); test Test @relation(fields:[testId], references:[id]); answers Answer[]; result Result?; @@index([userId, createdAt]) }
+model Answer { id String @id @default(cuid()); attemptId String; questionId String; selectedLabels String[]; textA String?; textB String?; flagged Boolean @default(false); updatedAt DateTime @updatedAt; attempt TestAttempt @relation(fields:[attemptId], references:[id], onDelete:Cascade); question Question @relation(fields:[questionId], references:[id]); written WrittenAnswer?; @@unique([attemptId, questionId]) }
+model WrittenAnswer { id String @id @default(cuid()); answerId String @unique; scoreA Int?; scoreB Int?; maxA Int @default(1); maxB Int @default(1); criteria String?; reviewedAt DateTime?; answer Answer @relation(fields:[answerId], references:[id], onDelete:Cascade) }
+model Result { id String @id @default(cuid()); attemptId String @unique; score Float @default(0); percentage Float @default(0); correct Int @default(0); incorrect Int @default(0); unanswered Int @default(0); writtenPending Int @default(0); createdAt DateTime @default(now()); attempt TestAttempt @relation(fields:[attemptId], references:[id], onDelete:Cascade); rasch RaschResult? }
+model RaschResult { id String @id @default(cuid()); resultId String @unique; ability Float; percentile Float?; reliability Float?; itemFit Json?; personFit Json?; information Json?; calculatedAt DateTime @default(now()); result Result @relation(fields:[resultId], references:[id], onDelete:Cascade) }
+model SubscriptionPlan { id String @id @default(cuid()); name String; description String; price Int; durationDays Int; active Boolean @default(true); subscriptions Subscription[] }
+model Subscription { id String @id @default(cuid()); userId String; planId String; status SubscriptionStatus @default(PENDING); startsAt DateTime?; expiresAt DateTime?; user User @relation(fields:[userId], references:[id]); plan SubscriptionPlan @relation(fields:[planId], references:[id]); payments Payment[]; @@index([userId, status, expiresAt]) }
+model Payment { id String @id @default(cuid()); userId String; subscriptionId String?; amount Int; reference String; receiptUrl String?; status PaymentStatus @default(PENDING); reviewedAt DateTime?; createdAt DateTime @default(now()); user User @relation(fields:[userId], references:[id]); subscription Subscription? @relation(fields:[subscriptionId], references:[id]); @@index([status, createdAt]) }
+model Bookmark { id String @id @default(cuid()); userId String; questionId String; user User @relation(fields:[userId], references:[id]); question Question @relation(fields:[questionId], references:[id]); @@unique([userId, questionId]) }
+model Achievement { id String @id @default(cuid()); key String @unique; title String; description String; users UserAchievement[] }
+model UserAchievement { id String @id @default(cuid()); userId String; achievementId String; earnedAt DateTime @default(now()); user User @relation(fields:[userId], references:[id]); achievement Achievement @relation(fields:[achievementId], references:[id]); @@unique([userId, achievementId]) }
+model StudyPlan { id String @id @default(cuid()); userId String; examDate DateTime; targetScore Int; dailyMinutes Int; user User @relation(fields:[userId], references:[id]); items StudyPlanItem[] }
+model StudyPlanItem { id String @id @default(cuid()); studyPlanId String; title String; dueDate DateTime; completed Boolean @default(false); studyPlan StudyPlan @relation(fields:[studyPlanId], references:[id], onDelete:Cascade) }
+model Notification { id String @id @default(cuid()); userId String; title String; body String; readAt DateTime?; createdAt DateTime @default(now()); user User @relation(fields:[userId], references:[id]); @@index([userId, readAt, createdAt]) }
+model AIConversation { id String @id @default(cuid()); userId String; title String; createdAt DateTime @default(now()); user User @relation(fields:[userId], references:[id]); messages AIMessage[] }
+model AIMessage { id String @id @default(cuid()); conversationId String; role String; content String; createdAt DateTime @default(now()); conversation AIConversation @relation(fields:[conversationId], references:[id], onDelete:Cascade) }
+model AdminAuditLog { id String @id @default(cuid()); adminId String; action String; entity String; entityId String?; metadata Json?; createdAt DateTime @default(now()); admin User @relation(fields:[adminId], references:[id]); @@index([createdAt, action]) }
+model SystemSetting { key String @id; value String; isSecret Boolean @default(false); updatedAt DateTime @updatedAt }
